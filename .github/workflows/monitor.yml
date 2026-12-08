@@ -1,0 +1,113 @@
+name: VIBEVERSE Client Hunter — Free Runner
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Safe scan only: do not send leads or save state"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vibeverse-client-hunter-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout runner workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout private bot repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kirill2211999/vibeverse-client-hunter
+          ref: main
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: private-source
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Run monitor
+        id: monitor_run
+        working-directory: private-source
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
+          TELEGRAM_WEBHOOK_MODE: ${{ secrets.TELEGRAM_WEBHOOK_MODE }}
+          TEST_NOTIFICATION: "0"
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+          REPLAY_POST_ID: ""
+          TELEGRAM_UPDATE_JSON: ""
+          CALLBACK_ALREADY_ACKED: "0"
+          DELIVERY_WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
+          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET }}
+        run: python monitor.py
+
+      - name: Upload rejected-post diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rejected-posts-${{ github.run_id }}
+          path: private-source/rejected.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Save state to private repository
+        id: save_state
+        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run) }}
+        working-directory: private-source
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          git config user.name "VIBEVERSE Client Hunter"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add seen.json bot_state.json lead_fingerprints.json source_fetch_state.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Update client hunter state (public runner)"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then exit 0; fi
+            sleep $((attempt * 2))
+          done
+          echo "Unable to save monitor state after 3 attempts."
+          exit 1
+
+      - name: Report completion to Cloudflare Worker
+        if: ${{ always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
+        working-directory: private-source
+        env:
+          WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
+          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET }}
+          MONITOR_RUN_OUTCOME: ${{ steps.monitor_run.outcome }}
+          MONITOR_STATE_OUTCOME: ${{ steps.save_state.outcome }}
+        run: |
+          if [ -z "$DELIVERY_WEBHOOK_SECRET" ]; then
+            echo "::error::DELIVERY_WEBHOOK_SECRET is not configured"
+            exit 1
+          fi
+          if [ "$MONITOR_RUN_OUTCOME" = "success" ] && [ "$MONITOR_STATE_OUTCOME" = "success" ]; then
+            result="success"
+          else
+            result="failure"
+          fi
+          payload=$(printf '{"status":"%s","run_id":"%s","run_attempt":%s}' "$result" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT")
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 --retry-all-errors --max-time 15 \
+            -X POST "$WORKER_URL/internal/monitor-complete" \
+            -H "Authorization: Bearer $DELIVERY_WEBHOOK_SECRET" \
+            -H "Content-Type: application/json" \
+            --data "$payload"
