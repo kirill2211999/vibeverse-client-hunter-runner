@@ -27,6 +27,30 @@ jobs:
       - name: Checkout runner workflow
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Verify private repository token
+        id: token_check
+        env:
+          GH_PAT: ${{ secrets.PRIVATE_REPO_TOKEN }}
+        run: |
+          if [ -z "$GH_PAT" ]; then
+            echo "token_status=missing" >> "$GITHUB_OUTPUT"
+            echo "::error::PRIVATE_REPO_TOKEN secret is empty"
+            exit 1
+          fi
+          user_code=$(curl --silent --show-error --output /tmp/gh-user.json --write-out '%{http_code}' -H "Authorization: Bearer $GH_PAT" -H "Accept: application/vnd.github+json" https://api.github.com/user)
+          repo_code=$(curl --silent --show-error --output /tmp/gh-repo.json --write-out '%{http_code}' -H "Authorization: Bearer $GH_PAT" -H "Accept: application/vnd.github+json" https://api.github.com/repos/kirill2211999/vibeverse-client-hunter)
+          user_name=$(jq -r '.login // .message // "unknown"' /tmp/gh-user.json)
+          repo_message=$(jq -r '.message // "OK"' /tmp/gh-repo.json)
+          echo "token_user=$user_name"
+          echo "user_api_status=$user_code"
+          echo "private_repo_api_status=$repo_code"
+          echo "private_repo_api_message=$repo_message"
+          echo "repo_status=$repo_code" >> "$GITHUB_OUTPUT"
+          if [ "$user_code" != "200" ] || [ "$repo_code" != "200" ]; then
+            echo "::error::The token cannot read the private repository; inspect the API status above."
+            exit 1
+          fi
+
       - name: Checkout private bot repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
