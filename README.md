@@ -19,7 +19,7 @@ Configure these under **Settings → Secrets and variables → Actions**:
 - `TELEGRAM_CHAT_ID`: the existing destination chat ID.
 - `TELEGRAM_ADMIN_ID`: the existing administrator ID.
 - `TELEGRAM_WEBHOOK_MODE`: same value as in the private monitor workflow, if configured.
-- `DELIVERY_WEBHOOK_SECRET`: same secret configured on the Cloudflare Worker as `DELIVERY_WEBHOOK_SECRET` (or its existing `WEBHOOK_SECRET` fallback).
+- `DELIVERY_WEBHOOK_SECRET` or `WEBHOOK_SECRET`: use the same value configured on the Cloudflare Worker. The workflow accepts either secret name.
 
 Do not put any token, private configuration, history JSON, or other private data in this public repository or in issues.
 
