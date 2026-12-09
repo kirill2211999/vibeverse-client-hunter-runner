@@ -1,6 +1,10 @@
 name: VIBEVERSE Client Hunter — Free Runner
 
 on:
+  # Temporary diagnostic run only; push events are forced to dry-run.
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       dry_run:
@@ -56,7 +60,7 @@ jobs:
           TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
           TELEGRAM_WEBHOOK_MODE: ${{ secrets.TELEGRAM_WEBHOOK_MODE }}
           TEST_NOTIFICATION: "0"
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+          DRY_RUN: ${{ github.event_name == 'push' && '1' || (github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0') }}
           REPLAY_POST_ID: ""
           TELEGRAM_UPDATE_JSON: ""
           CALLBACK_ALREADY_ACKED: "0"
