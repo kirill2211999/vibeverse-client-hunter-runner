@@ -1,6 +1,10 @@
 name: VIBEVERSE Client Hunter — Free Runner
 
 on:
+  # Temporary safe diagnostic trigger: push runs always set DRY_RUN=1 and never save state.
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       dry_run:
