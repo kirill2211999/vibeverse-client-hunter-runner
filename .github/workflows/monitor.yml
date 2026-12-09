@@ -1,6 +1,8 @@
 name: VIBEVERSE Client Hunter — Free Runner
 
 on:
+  schedule:
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -28,7 +30,7 @@ jobs:
       - name: Fetch private bot source through authenticated Worker
         env:
           WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
-          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET || secrets.TELEGRAM_BOT_TOKEN }}
+          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET }}
         run: |
           if [ -z "$DELIVERY_WEBHOOK_SECRET" ]; then
             echo "::error::DELIVERY_WEBHOOK_SECRET is not configured"
