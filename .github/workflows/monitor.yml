@@ -28,7 +28,7 @@ jobs:
       - name: Fetch private bot source through authenticated Worker
         env:
           WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
-          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET }}
+          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET || secrets.TELEGRAM_BOT_TOKEN }}
         run: |
           if [ -z "$DELIVERY_WEBHOOK_SECRET" ]; then
             echo "::error::DELIVERY_WEBHOOK_SECRET is not configured"
@@ -61,7 +61,7 @@ jobs:
           TELEGRAM_UPDATE_JSON: ""
           CALLBACK_ALREADY_ACKED: "0"
           DELIVERY_WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
-          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET }}
+          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET || secrets.TELEGRAM_BOT_TOKEN }}
         run: python monitor.py
 
       - name: Save state to private repository through Worker
@@ -70,7 +70,7 @@ jobs:
         working-directory: private-source
         env:
           WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
-          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET }}
+          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET || secrets.TELEGRAM_BOT_TOKEN }}
         run: |
           python - <<'PY'
           import json
@@ -108,7 +108,7 @@ jobs:
         if: ${{ always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
         env:
           WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
-          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET }}
+          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET || secrets.TELEGRAM_BOT_TOKEN }}
           MONITOR_RUN_OUTCOME: ${{ steps.monitor_run.outcome }}
           MONITOR_STATE_OUTCOME: ${{ steps.save_state.outcome }}
         run: |
