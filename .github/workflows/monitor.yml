@@ -32,18 +32,30 @@ jobs:
       - name: Fetch private bot source through authenticated Worker
         env:
           WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
-          DELIVERY_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
-          if [ -z "$DELIVERY_WEBHOOK_SECRET" ]; then
-            echo "::error::DELIVERY_WEBHOOK_SECRET is not configured"
+          mkdir -p private-source
+          archive="$RUNNER_TEMP/client-hunter-source.tar.gz"
+          authenticated=0
+          for candidate in "$DELIVERY_WEBHOOK_SECRET" "$TELEGRAM_BOT_TOKEN" "$WEBHOOK_SECRET"; do
+            [ -n "$candidate" ] || continue
+            rm -f "$archive"
+            if curl --fail --silent --show-error --max-time 60 \
+              -H "Authorization: Bearer $candidate" \
+              "$WORKER_URL/internal/runner/source" \
+              -o "$archive"; then
+              echo "DELIVERY_WEBHOOK_SECRET=$candidate" >> "$GITHUB_ENV"
+              authenticated=1
+              break
+            fi
+          done
+          if [ "$authenticated" -ne 1 ]; then
+            echo "::error::None of the configured relay credentials was accepted by Worker"
             exit 1
           fi
-          mkdir -p private-source
-          curl --fail --silent --show-error --retry 3 --retry-delay 2 --retry-all-errors --max-time 60 \
-            -H "Authorization: Bearer $DELIVERY_WEBHOOK_SECRET" \
-            "$WORKER_URL/internal/runner/source" \
-            -o "$RUNNER_TEMP/client-hunter-source.tar.gz"
-          tar -xzf "$RUNNER_TEMP/client-hunter-source.tar.gz" --strip-components=1 -C private-source
+          tar -xzf "$archive" --strip-components=1 -C private-source
           test -f private-source/monitor.py
 
       - name: Set up Python
@@ -65,7 +77,6 @@ jobs:
           TELEGRAM_UPDATE_JSON: ""
           CALLBACK_ALREADY_ACKED: "0"
           DELIVERY_WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
-          DELIVERY_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: python monitor.py
 
       - name: Save state to private repository through Worker
@@ -74,7 +85,6 @@ jobs:
         working-directory: private-source
         env:
           WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
-          DELIVERY_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
           python - <<'PY'
           import json
@@ -112,7 +122,6 @@ jobs:
         if: ${{ always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
         env:
           WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
-          DELIVERY_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           MONITOR_RUN_OUTCOME: ${{ steps.monitor_run.outcome }}
           MONITOR_STATE_OUTCOME: ${{ steps.save_state.outcome }}
         run: |
