@@ -46,7 +46,7 @@ jobs:
               -H "Authorization: Bearer $candidate" \
               "$WORKER_URL/internal/runner/source" \
               -o "$archive"; then
-              echo "DELIVERY_WEBHOOK_SECRET=$candidate" >> "$GITHUB_ENV"
+              echo "RUNNER_RELAY_SECRET=$candidate" >> "$GITHUB_ENV"
               authenticated=1
               break
             fi
@@ -70,7 +70,8 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
-          TELEGRAM_WEBHOOK_MODE: ${{ secrets.TELEGRAM_WEBHOOK_MODE }}
+          TELEGRAM_WEBHOOK_MODE: "1"
+          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET || secrets.WEBHOOK_SECRET }}
           TEST_NOTIFICATION: "0"
           DRY_RUN: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && '1' || '0' }}
           REPLAY_POST_ID: ""
@@ -90,6 +91,7 @@ jobs:
           import json
           import os
           import urllib.request
+          import urllib.error
 
           names = ("seen.json", "bot_state.json", "lead_fingerprints.json", "source_fetch_state.json")
           state = {}
@@ -105,13 +107,18 @@ jobs:
               os.environ["WORKER_URL"] + "/internal/runner/state",
               data=payload,
               headers={
-                  "Authorization": "Bearer " + os.environ["DELIVERY_WEBHOOK_SECRET"],
+                  "Authorization": "Bearer " + os.environ["RUNNER_RELAY_SECRET"],
                   "Content-Type": "application/json",
               },
               method="POST",
           )
-          with urllib.request.urlopen(request, timeout=45) as response:
-              result = json.loads(response.read().decode("utf-8"))
+          try:
+              with urllib.request.urlopen(request, timeout=45) as response:
+                  result = json.loads(response.read().decode("utf-8"))
+          except urllib.error.HTTPError as error:
+              body = error.read().decode("utf-8", "replace")
+              print("Worker state save rejected:", error.code, body[:1000])
+              raise
           if not result.get("ok"):
               raise SystemExit("Worker rejected monitor state save.")
           print("Saved monitor state files:", ", ".join(result.get("saved", [])))
@@ -125,8 +132,8 @@ jobs:
           MONITOR_RUN_OUTCOME: ${{ steps.monitor_run.outcome }}
           MONITOR_STATE_OUTCOME: ${{ steps.save_state.outcome }}
         run: |
-          if [ -z "$DELIVERY_WEBHOOK_SECRET" ]; then
-            echo "::error::DELIVERY_WEBHOOK_SECRET is not configured"
+          if [ -z "$RUNNER_RELAY_SECRET" ]; then
+            echo "::error::Runner relay credential is not configured"
             exit 1
           fi
           if [ "$MONITOR_RUN_OUTCOME" = "success" ] && [ "$MONITOR_STATE_OUTCOME" = "success" ]; then
@@ -137,6 +144,6 @@ jobs:
           payload=$(printf '{"status":"%s","run_id":"%s","run_attempt":%s}' "$result" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT")
           curl --fail --silent --show-error --retry 3 --retry-delay 2 --retry-all-errors --max-time 15 \
             -X POST "$WORKER_URL/internal/monitor-complete" \
-            -H "Authorization: Bearer $DELIVERY_WEBHOOK_SECRET" \
+            -H "Authorization: Bearer $RUNNER_RELAY_SECRET" \
             -H "Content-Type: application/json" \
             --data "$payload"
