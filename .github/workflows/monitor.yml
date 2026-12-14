@@ -43,6 +43,7 @@ jobs:
             [ -n "$candidate" ] || continue
             rm -f "$archive"
             if curl --fail --silent --show-error --max-time 60 \
+              -H "User-Agent: VIBEVERSE-Client-Hunter-Runner/1.0" \
               -H "Authorization: Bearer $candidate" \
               "$WORKER_URL/internal/runner/source" \
               -o "$archive"; then
@@ -78,7 +79,12 @@ jobs:
           TELEGRAM_UPDATE_JSON: ""
           CALLBACK_ALREADY_ACKED: "0"
           DELIVERY_WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
-        run: python monitor.py
+        run: |
+          if [ "$DRY_RUN" != "1" ] && [ -z "$DELIVERY_WEBHOOK_SECRET" ]; then
+            echo "::error::Missing required GitHub Actions secret DELIVERY_WEBHOOK_SECRET (or WEBHOOK_SECRET)"
+            exit 1
+          fi
+          python monitor.py
 
       - name: Save state to private repository through Worker
         id: save_state
@@ -109,6 +115,7 @@ jobs:
               headers={
                   "Authorization": "Bearer " + os.environ["RUNNER_RELAY_SECRET"],
                   "Content-Type": "application/json",
+                  "User-Agent": "VIBEVERSE-Client-Hunter-Runner/1.0",
               },
               method="POST",
           )
@@ -144,6 +151,7 @@ jobs:
           payload=$(printf '{"status":"%s","run_id":"%s","run_attempt":%s}' "$result" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT")
           curl --fail --silent --show-error --retry 3 --retry-delay 2 --retry-all-errors --max-time 15 \
             -X POST "$WORKER_URL/internal/monitor-complete" \
+            -H "User-Agent: VIBEVERSE-Client-Hunter-Runner/1.0" \
             -H "Authorization: Bearer $RUNNER_RELAY_SECRET" \
             -H "Content-Type: application/json" \
             --data "$payload"
