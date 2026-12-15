@@ -88,7 +88,7 @@ jobs:
 
       - name: Save state to private repository through Worker
         id: save_state
-        if: ${{ always() && steps.monitor_run.outputs.scan_completed == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
+        if: ${{ always() && (steps.monitor_run.outcome == 'success' || steps.monitor_run.outputs.scan_completed == 'true') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
         working-directory: private-source
         env:
           WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
