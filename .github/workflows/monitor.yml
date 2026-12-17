@@ -63,6 +63,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install private monitor dependencies
+        working-directory: private-source
+        run: python -m pip install -r requirements.txt
+
       - name: Run monitor
         id: monitor_run
         working-directory: private-source
