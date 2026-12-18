@@ -89,9 +89,15 @@ jobs:
           DELIVERY_WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
         run: python monitor.py
 
+      - name: Flag incomplete source or delivery run
+        if: ${{ steps.monitor_run.outputs.scan_completed == 'true' && (steps.monitor_run.outputs.send_failed != '0' || steps.monitor_run.outputs.source_errors != '0') }}
+        run: |
+          echo "::error::Monitor completed with failed deliveries or source errors; state will still be saved for retries."
+          exit 1
+
       - name: Save state to private repository through Worker
         id: save_state
-        if: ${{ steps.monitor_run.outcome == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
+        if: ${{ always() && (steps.monitor_run.outcome == 'success' || steps.monitor_run.outputs.scan_completed == 'true') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) }}
         working-directory: private-source
         env:
           WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
@@ -141,12 +147,14 @@ jobs:
           WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
           MONITOR_RUN_OUTCOME: ${{ steps.monitor_run.outcome }}
           MONITOR_STATE_OUTCOME: ${{ steps.save_state.outcome }}
+          MONITOR_SEND_FAILED: ${{ steps.monitor_run.outputs.send_failed || '0' }}
+          MONITOR_SOURCE_ERRORS: ${{ steps.monitor_run.outputs.source_errors || '0' }}
         run: |
           if [ -z "$RUNNER_RELAY_SECRET" ]; then
             echo "::error::Runner relay credential is not configured"
             exit 1
           fi
-          if [ "$MONITOR_RUN_OUTCOME" = "success" ] && [ "$MONITOR_STATE_OUTCOME" = "success" ]; then
+          if [ "$MONITOR_RUN_OUTCOME" = "success" ] && [ "$MONITOR_STATE_OUTCOME" = "success" ] && [ "$MONITOR_SEND_FAILED" = "0" ] && [ "$MONITOR_SOURCE_ERRORS" = "0" ]; then
             result="success"
           else
             result="failure"
