@@ -1,0 +1,100 @@
+name: Audit Tests — Private Source Baseline
+
+on:
+  push:
+    branches:
+      - "audit/**"
+    paths:
+      - ".github/workflows/audit-tests.yml"
+      - "**/*.py"
+      - "**/*.js"
+      - "**/*.mjs"
+      - "requirements.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-hunter-audit-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout runner audit branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Fetch private source through authenticated Worker
+        env:
+          WORKER_URL: https://dark-pine-ea5cvibeverse-client-hunter.buhlenkovkirill791.workers.dev
+          DELIVERY_WEBHOOK_SECRET: ${{ secrets.DELIVERY_WEBHOOK_SECRET }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p private-source
+          archive="$RUNNER_TEMP/client-hunter-source.tar.gz"
+          authenticated=0
+          for candidate in "$DELIVERY_WEBHOOK_SECRET" "$TELEGRAM_BOT_TOKEN" "$WEBHOOK_SECRET"; do
+            [ -n "$candidate" ] || continue
+            rm -f "$archive"
+            if curl --fail --silent --show-error --max-time 60 \
+              -H "Authorization: Bearer $candidate" \
+              "$WORKER_URL/internal/runner/source" \
+              -o "$archive"; then
+              authenticated=1
+              break
+            fi
+          done
+          if [ "$authenticated" -ne 1 ]; then
+            echo "::error::Private source retrieval failed; no credential value was printed."
+            exit 1
+          fi
+          tar -xzf "$archive" --strip-components=1 -C private-source
+          test -f private-source/monitor.py
+          test -f private-source/tests/test_monitor.py
+          echo "Private source archive retrieved; live monitor will not be executed."
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install source test dependencies when declared
+        working-directory: private-source
+        run: |
+          if [ -f requirements.txt ]; then
+            python -m pip install -r requirements.txt
+          else
+            echo "No private-source requirements.txt; tests use the declared runtime environment."
+          fi
+
+      - name: Check Python syntax
+        working-directory: private-source
+        run: python -m py_compile monitor.py tests/*.py
+
+      - name: Run Python unit tests
+        working-directory: private-source
+        run: |
+          set -o pipefail
+          python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/python-test-results.log"
+
+      - name: Run Cloudflare Worker tests
+        working-directory: private-source
+        run: |
+          set -o pipefail
+          node --test tests/worker.test.mjs 2>&1 | tee "$RUNNER_TEMP/worker-test-results.log"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-hunter-audit-test-results-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/python-test-results.log
+            ${{ runner.temp }}/worker-test-results.log
+          if-no-files-found: ignore
+          retention-days: 7
