@@ -63,9 +63,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install private monitor dependencies
+      - name: Install private monitor dependencies when declared
         working-directory: private-source
-        run: python -m pip install -r requirements.txt
+        run: |
+          if [ -f requirements.txt ]; then
+            python -m pip install -r requirements.txt
+          else
+            echo "Private monitor has no third-party requirements; using Python standard library."
+          fi
 
       - name: Run monitor
         id: monitor_run
