@@ -25,6 +25,6 @@ Do not put any token, private configuration, history JSON, or other private data
 
 ## Schedule and safety
 
-The five-minute schedule is paused until the authenticated Worker relay is deployed and verified. The manual workflow starts in safe dry-run mode by default. Scheduled live runs will be enabled after the relay passes its source-fetch and state-save checks.
+This repository's workflow has no independent cron schedule. The current private production Worker `main` defines a five-minute Cron and its `scheduled()` handler dispatches this workflow with `dry_run=false`, which is a live scan path; the deployed Cloudflare trigger state has not been independently verified here. The manual workflow defaults to safe dry-run mode, and pushes to `main` are also configured as dry-run. The Worker audit branch intentionally leaves `scheduled()` empty. A local Windows Task Scheduler task is also documented in the private project history, so check both schedulers before enabling or deploying anything to avoid duplicate scans and Telegram notifications.
 
 No test notification is sent by the workflow.
